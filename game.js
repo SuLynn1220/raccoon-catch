@@ -1,3 +1,4 @@
+const FONT = '"Naikai", sans-serif';
 const H = 800;
 let W;
 
@@ -5,36 +6,44 @@ const $canvas = $('#game');
 const canvas = $canvas[0];
 const ctx = canvas.getContext('2d');
 const racconImg = new Image();
+const caffeeImg = new Image();
 racconImg.src = 'image/raccon.png';
+caffeeImg.src = 'image/coffee.png';
 
 const player = {
     x: 0,
     y: H - 100,
-    size: 160,
+    size: 190,
     speed: 600
 }
 
 const keys = {};
 
+function loadImage(src) {
+    const img = new Image();
+    img.src = src;
+    return img;
+}
+
 const ITEM_TYPES = [
-    { name: '姊姊',   emoji: '📁', score: 50,  weight: 1, phrases: ['姊姊口頭禪 1', '姊姊口頭禪 2', '姊姊口頭禪 3'] },
-    { name: '瑞鍾',   emoji: '🏸', score: 30,  weight: 2, phrases: ['瑞鍾口頭禪 1', '瑞鍾口頭禪 2', '瑞鍾口頭禪 3'] },
-    { name: '世聰',   emoji: '🏀', score: 20,  weight: 3, phrases: ['世聰口頭禪 1', '世聰口頭禪 2', '世聰口頭禪 3'] },
-    { name: '系主任', emoji: '💾', score: 10,  weight: 4, phrases: ['這我不知道去找姐姐', '怎麼了 在把妹嗎', '系主任口頭禪 3'] },
-    { name: '東華',   emoji: '🍎', score: -15, weight: 2, phrases: ['不要選我 我會把你當掉', '東華口頭禪 2', '東華口頭禪 3'] },
-    { name: '佳衛',   emoji: '🎈', score: 0,   weight: 2, damage: 1, phrases: ['怎麼還沒寫出來', '來領一個 Project'] }
+    { name: '姊姊',   image: loadImage('image/floder.png'), score: 50,  weight: 1, phrases: ['姊姊口頭禪 1', '姊姊口頭禪 2', '姊姊口頭禪 3'] },
+    { name: '瑞鍾',   image: loadImage('image/badminton.png'), score: 30,  weight: 2, phrases: ['這樣子會變得很有趣哦', '給你們加分作業吧 救救你們的期中'] },
+    { name: '世聰',   image: loadImage('image/basketball.png'), score: 20,  weight: 3, phrases: ['世聰口頭禪 1', '世聰口頭禪 2', '世聰口頭禪 3'] },
+    { name: '系主任', image: loadImage('image/usb.png'), score: 10,  weight: 4, phrases: ['這我不知道去找姐姐', '怎麼了 在把妹嗎', '今天來園遊會是來看妹的嗎'] },
+    { name: '東華',   image: loadImage('image/apple.png'), score: -15, weight: 2, phrases: ['不要選我 我會把你當掉', '你們怎麼那麼開心？那我們上課吼', '嘎北幾in 嘎杯基out'] },
+    { name: '佳衛',   image: loadImage('image/balloon.png'), score: 0,   weight: 2, damage: 1, phrases: ['怎麼還沒寫出來', '來領一個 Project'] }
 ];
 
-const ITEM_SIZE = 60;       // 掉落物大小
+const ITEM_SIZE = 70;       // 掉落物大小
 const items = [];           // 場上有的掉落物
 
 // 掉落物產出間隔
-const SPAWN_START = 2.0;
-const SPAWN_END = 1.0;
+const SPAWN_START = 1.8;
+const SPAWN_END = 0.8;
 
 // 掉落物下降速度
 const SPEED_START = 0.8;
-const SPEED_END = 1.4;
+const SPEED_END = 1.5;
 
 const REF_W = 800;
 let spawnTimer = 0;
@@ -100,9 +109,9 @@ function spawnItem() {
 function isCatch(item) {
     const half = ITEM_SIZE / 2;
 
-    const boxLeft = player.x - player.size * 0.4;
-    const boxRight = player.x + player.size * 0.4;
-    const boxTop = player.y - player.size * 0.55;
+    const boxLeft = player.x - player.size * 0.25;
+    const boxRight = player.x + player.size * 0.25;
+    const boxTop = player.y - player.size * 0.4;
     const boxBottom = player.y;
 
     return item.x + half > boxLeft && item.x - half < boxRight && item.y + half > boxTop && item.y - half < boxBottom;
@@ -200,18 +209,26 @@ function resize() {
     ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
 }
 
+function drawImgCentered(img, cx, cy, size) {
+    if (!img.complete || img.naturalWidth === 0) return;
+
+    const scale = size / Math.max(img.height, img.width);
+    const w = scale * img.width;
+    const h = scale * img.height;
+    ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+}
+
 // 繪製掉落物及浣熊 (會移動的東西)
 function draw() {
     // 掉落物
     ctx.fillStyle = '#f7f5ec';
     ctx.fillRect(0, 0, W, H);
     
-    ctx.font = ITEM_SIZE + 'px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     
     for (const item of items) {
-        ctx.fillText(item.type.emoji, item.x, item.y);
+        drawImgCentered(item.type.image, item.x, item.y, ITEM_SIZE);
     }
     
     // 浣熊
@@ -230,13 +247,13 @@ function drawGameOver() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     
-    ctx.font = 'bold 64px sans-serif';
+    ctx.font = 'bold 64px ' + FONT;
     ctx.fillText(endReason, W / 2, H / 2 - 80);
 
-    ctx.font = 'bold 40px sans-serif';
+    ctx.font = 'bold 40px ' + FONT;
     ctx.fillText('分數：' + score, W / 2, H / 2);
     
-    ctx.font = '26px sans-serif';
+    ctx.font = '26px ' + FONT;
     ctx.fillText('按空白鍵再玩一次', W / 2, H / 2 + 80);
 }
 
@@ -258,14 +275,13 @@ function drawHUD() {
     
     // 咖啡
     ctx.fillStyle = '#333';
-    ctx.font = '24px sans-serif';
+    ctx.font = '24px ' + FONT;
     ctx.textAlign = 'left';
     ctx.fillText('咖啡續命', 24, midY);
     
-    ctx.font = '36px sans-serif';
     for (let i = 0; i < MAX_LIVES; i++) {
         ctx.globalAlpha = i < lives ? 1 : 0.2;
-        ctx.fillText('☕', 130 + i * 46, midY);
+        drawImgCentered(caffeeImg, 150 + i * 46, midY, 44);
     }
     ctx.globalAlpha = 1;
 
@@ -275,11 +291,11 @@ function drawHUD() {
     ctx.textAlign = 'center';
     if (phrase) {
         ctx.fillStyle = '#333';
-        ctx.font = '26px sans-serif';
+        ctx.font = '26px ' + FONT;
         ctx.fillText(phrase.text, W / 2, midY, barW - 24);
     } else {
         ctx.fillStyle = '#bbb';
-        ctx.font = '22px sans-serif';
+        ctx.font = '22px ' + FONT;
         ctx.fillText('口頭禪', W / 2, midY);
     }
 
@@ -288,13 +304,13 @@ function drawHUD() {
     const boxX = W - boxW - 24;
     
     ctx.fillStyle = '#333';
-    ctx.font = 'bold 28px sans-serif';
+    ctx.font = 'bold 28px ' + FONT;
     ctx.textAlign = 'center';
     ctx.fillText('SCORE ' + score, boxX + boxW / 2, midY);
     
     // 倒數計時
     ctx.fillStyle = timeLeft <= 10 ? '#d33' : '#333';
-    ctx.font = 'bold 28px sans-serif';
+    ctx.font = 'bold 28px ' + FONT;
     ctx.textAlign = 'right';
     ctx.fillText('⏱ ' + Math.ceil(timeLeft), boxX - 20, midY);
     
@@ -359,6 +375,16 @@ function loop(now) {
 $(function() {
     resize();
     player.x = W / 2;
-    lastTime = performance.now();
-    requestAnimationFrame(loop);
+
+    // 收集遊戲裡會出現的文字
+    let text = '浣熊生存危機咖啡續命口頭禪時間到了咖啡喝完分數按空白鍵再玩一次SCORE0123456789:：「」';
+    for (const t of ITEM_TYPES) {
+        text += t.name + t.phrases.join('');
+    }
+
+    // 等字體下載完再開始遊戲
+    document.fonts.load('24px "Naikai"', text).finally(function() {
+        lastTime = performance.now();
+        requestAnimationFrame(loop);
+    });
 });

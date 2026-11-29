@@ -1,3 +1,9 @@
+@font-face {
+    font-family: 'Naikai';
+    src: url('https://cdn.jsdelivr.net/gh/max32002/naikaifont@1.0/webfont/NaikaiFont-Regular-Lite.woff2') format('woff2');
+    font-display: swap;
+}
+
 html, body {
     margin: 0;
     height: 100%;
