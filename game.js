@@ -5,25 +5,26 @@ let W;
 const $canvas = $('#game');
 const canvas = $canvas[0];
 const ctx = canvas.getContext('2d');
-const racconImg = new Image();
-const caffeeImg = new Image();
-racconImg.src = 'image/raccon.png';
-caffeeImg.src = 'image/coffee.png';
+const caffeeImg = loadImage('image/coffee.png');
 
 const player = {
     x: 0,
     y: H - 100,
     size: 190,
-    speed: 600
-}
+    speed: 600,
+    face: 'normal',
+    faceTimer: 0
+};
+
+// 浣熊的各種表情
+const raccoonImgs = {
+    normal: loadImage('image/raccon.png'),
+    pointLoss: loadImage('image/pointLossRaccon.png'),
+    hurt1: loadImage('image/bloodLoss1Raccon.png'),
+    hurt2: loadImage('image/bloodLoss2Raccon.png')
+};
 
 const keys = {};
-
-function loadImage(src) {
-    const img = new Image();
-    img.src = src;
-    return img;
-}
 
 const ITEM_TYPES = [
     { name: '姊姊',   image: loadImage('image/floder.png'), score: 50,  weight: 1, phrases: ['姊姊口頭禪 1', '姊姊口頭禪 2', '姊姊口頭禪 3'] },
@@ -34,6 +35,7 @@ const ITEM_TYPES = [
     { name: '佳衛',   image: loadImage('image/balloon.png'), score: 0,   weight: 2, damage: 1, phrases: ['怎麼還沒寫出來', '來領一個 Project'] }
 ];
 
+const FACE_TIME = 0.8;      // 表情維持幾秒
 const ITEM_SIZE = 70;       // 掉落物大小
 const items = [];           // 場上有的掉落物
 
@@ -62,21 +64,64 @@ let lives = MAX_LIVES;
 // 資訊欄高度
 const HUD_H = 90;
 
-// 口頭禪
-const PHRASE_TIME = 2.5;
-let phrase = null;
+// 彈幕 (口頭禪)
+const DANMAKU_SPEED = 220;          // 每秒往左移動多少
+const DANMAKU_LANES = [28, 64];     // 兩條軌道的 y 座標
+const DANMAKU_GAP = 40;             // 同一條軌道上，兩則彈幕之間至少隔多遠
+const danmakus = [];                // 目前所有的彈幕
 
 // 遊戲狀態
 let gameState = 'playing';
 let endReason = '';
+
+function loadImage(src) {
+    const img = new Image();
+    img.src = src;
+    return img;
+}
 
 // 遊戲進度
 function getProgress() {
     return 1 - timeLeft / GAME_TIME;
 }
 
+// 彈幕的範圍：咖啡右邊 ～ 倒數計時左邊
+function getDanmakuArea() {
+    return {
+        left: 290,
+        right: W - 320
+    };
+}
+
 function lerp(a, b, t) {
     return a + (b - a) * t;
+}
+
+// 找出某條軌道上，最後一則彈幕的尾巴在哪裡
+function getLaneTail(lane) {
+    let tail = -Infinity;
+    for (const d of danmakus) {
+        if (d.lane === lane) tail = Math.max(tail, d.x + d.width);
+    }
+    return tail;
+}
+
+function addDanmaku(text) {
+    // 先量出這段文字有多寬
+    ctx.font = '24px ' + FONT;
+    const width = ctx.measureText(text).width;
+
+    // 選尾巴最靠左（最空）的那條軌道
+    let lane = 0;
+    for (let i = 1; i < DANMAKU_LANES.length; i++) {
+        if (getLaneTail(i) < getLaneTail(lane)) lane = i;
+    }
+
+    // 從範圍右邊開始；如果那條軌道上一則還沒完全進來，就排在它後面
+    const area = getDanmakuArea();
+    const x = Math.max(area.right, getLaneTail(lane) + DANMAKU_GAP);
+
+    danmakus.push({ text: text, width: width, lane: lane, x: x });
 }
 
 // 依照權重隨機選取掉落物
@@ -128,10 +173,12 @@ function catchItem(item) {
     // 隨機選取該人物口頭禪
     const list = item.type.phrases;
     const text = list[Math.floor(Math.random() * list.length)];
-    phrase = {
-        text: item.type.name + ': ' + text,
-        timer: PHRASE_TIME
-    };
+    addDanmaku(item.type.name + '：' + text);
+
+    // 換表情
+    if (item.type.damage) setFace('hurt');
+    else if (item.type.score < 0) setFace('pointLoss');
+    else setFace('normal');
 }
 
 // 更新所有物件
@@ -179,14 +226,22 @@ function update(dt) {
     // 遊戲倒計時
     timeLeft = Math.max(0, timeLeft - dt);
     
-    // 口頭禪持續時間
-    if (phrase) {
-        phrase.timer -= dt;
-        if (phrase.timer <= 0) phrase = null;
+    // 彈幕往左移，完全離開範圍就刪掉
+    const area = getDanmakuArea();
+    for (let i = danmakus.length - 1; i >= 0; i--) {
+        const d = danmakus[i];
+        d.x -= DANMAKU_SPEED * dt;
+        if (d.x + d.width < area.left) danmakus.splice(i, 1);
     }
 
     if (lives <= 0) gameOver('咖啡喝完了');
     else if (timeLeft <= 0) gameOver('時間到了');
+
+    // 表情倒數，時間到換回平常
+    if (player.faceTimer > 0) {
+        player.faceTimer -= dt;
+        if (player.faceTimer <= 0) player.face = 'normal';
+    }
 }
 
 // 根據視窗大小變更所有尺寸
@@ -207,6 +262,24 @@ function resize() {
     canvas.height = winH * dpr;
 
     ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+}
+
+function setFace(face) {
+    player.face = face;
+    player.faceTimer = (face === 'normal') ? 0 : FACE_TIME;
+}
+
+// 依照目前的表情，決定要畫哪張浣熊
+function getRaccoonImg() {
+    if (player.face === 'pointLoss') {
+        return raccoonImgs.pointLoss;
+    }
+    if (player.face === 'hurt') {
+        // 每 0.1 秒在兩張之間切換，看起來像在閃
+        const frame = Math.floor(player.faceTimer / 0.1);
+        return frame % 2 === 0 ? raccoonImgs.hurt1 : raccoonImgs.hurt2;
+    }
+    return raccoonImgs.normal;
 }
 
 function drawImgCentered(img, cx, cy, size) {
@@ -232,10 +305,10 @@ function draw() {
     }
     
     // 浣熊
+    const raccoonImg = getRaccoonImg();
     const w = player.size;
-    const h = player.size * racconImg.height / racconImg.width;
-
-    ctx.drawImage(racconImg, player.x - w / 2, player.y - h / 2, w, h);
+    const h = player.size * raccoonImg.height / raccoonImg.width;
+    ctx.drawImage(raccoonImg, player.x - w / 2, player.y - h / 2, w, h);
 }
 
 // 繪製遊戲結束畫面
@@ -262,26 +335,21 @@ function drawHUD() {
     const midY = HUD_H / 2;
     
     // 框出上方區域
-    ctx.fillStyle = '#fffdf6';
-    ctx.fillRect(0, 0, W, HUD_H);
-    ctx.strokeStyle = '#555';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, HUD_H);
-    ctx.lineTo(W, HUD_H);
-    ctx.stroke();
+    // ctx.fillStyle = '#fffdf6';
+    // ctx.fillRect(0, 0, W, HUD_H);
+    // ctx.strokeStyle = '#555';
+    // ctx.lineWidth = 2;
+    // ctx.beginPath();
+    // ctx.moveTo(0, HUD_H);
+    // ctx.lineTo(W, HUD_H);
+    // ctx.stroke();
     
     ctx.textBaseline = 'middle';
     
     // 咖啡
-    ctx.fillStyle = '#333';
-    ctx.font = '24px ' + FONT;
-    ctx.textAlign = 'left';
-    ctx.fillText('咖啡續命', 24, midY);
-    
     for (let i = 0; i < MAX_LIVES; i++) {
         ctx.globalAlpha = i < lives ? 1 : 0.2;
-        drawImgCentered(caffeeImg, 150 + i * 46, midY, 44);
+        drawImgCentered(caffeeImg, 50 + i * 46, midY, 44);
     }
     ctx.globalAlpha = 1;
 
@@ -289,15 +357,22 @@ function drawHUD() {
     const barW = Math.min(W * 0.45, 640);
     
     ctx.textAlign = 'center';
-    if (phrase) {
-        ctx.fillStyle = '#333';
-        ctx.font = '26px ' + FONT;
-        ctx.fillText(phrase.text, W / 2, midY, barW - 24);
-    } else {
-        ctx.fillStyle = '#bbb';
-        ctx.font = '22px ' + FONT;
-        ctx.fillText('口頭禪', W / 2, midY);
+    // 彈幕：只畫在範圍裡面
+    const area = getDanmakuArea();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(area.left, 0, area.right - area.left, HUD_H);
+    ctx.clip();
+
+    ctx.fillStyle = '#333';
+    ctx.font = '24px ' + FONT;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (const d of danmakus) {
+        ctx.fillText(d.text, d.x, DANMAKU_LANES[d.lane]);
     }
+
+    ctx.restore();
 
     // 分數
     const boxW = 180;
@@ -330,10 +405,11 @@ function resetGame() {
     score = 0;
     lives = MAX_LIVES;
     timeLeft = GAME_TIME;
-    phrase = null;
+    danmakus.length = 0;
     spawnTimer = 0;
     player.x = W / 2;
     gameState = 'playing';
+    setFace('normal');
 }
 
 // 改變視窗大小時重設尺寸
