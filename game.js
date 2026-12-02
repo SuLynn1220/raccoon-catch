@@ -27,12 +27,12 @@ const raccoonImgs = {
 const keys = {};
 
 const ITEM_TYPES = [
-    { name: '姊姊',   image: loadImage('image/floder.png'), score: 50,  weight: 1, phrases: ['你真的超級棒的！', '姊姊很為你們驕傲', '希望你們能越來越好'] },
-    { name: '瑞鍾',   image: loadImage('image/badminton.png'), score: 30,  weight: 2, phrases: ['這樣子會變得很有趣哦', '給你們加分作業吧 救救你們的期中'] },
-    { name: '世聰',   image: loadImage('image/basketball.png'), score: 20,  weight: 3, phrases: ['這很難嗎？應該蠻簡單的吧！', '今天來好少人', '（點頭燦笑）'] },
-    { name: '系主任', image: loadImage('image/usb.png'), score: 10,  weight: 4, phrases: ['這我不知道去找姐姐', '怎麼了 在把妹嗎', '今天來園遊會是來看妹的嗎'] },
-    { name: '東華',   image: loadImage('image/apple.png'), score: -15, weight: 2, phrases: ['不要選我 我會把你當掉', '你們怎麼那麼開心？那我們上課吼', '嘎北幾in 嘎杯基out'] },
-    { name: '佳衛',   image: loadImage('image/balloon.png'), score: 0,   weight: 2, damage: 1, phrases: ['怎麼還沒寫出來', '來領一個 Project'] }
+    { name: '姊姊', title: '（待填）', story: '（待填）', image: loadImage('image/floder.png'), score: 50,  weight: 1, phrases: ['你真的超級棒的！', '姊姊很為你們驕傲', '希望你們能越來越好'] },
+    { name: '瑞鍾', title: '（待填）', story: '（待填）', image: loadImage('image/badminton.png'), score: 30,  weight: 2, phrases: ['這樣子會變得很有趣哦', '給你們加分作業吧 救救你們的期中'] },
+    { name: '世聰', title: '（待填）', story: '（待填）', image: loadImage('image/basketball.png'), score: 20,  weight: 3, phrases: ['這很難嗎？應該蠻簡單的吧！', '今天來好少人', '（點頭燦笑）'] },
+    { name: '系主任', title: '（待填）', story: '（待填）', image: loadImage('image/usb.png'), score: 10,  weight: 4, phrases: ['這我不知道去找姐姐', '怎麼了 在把妹嗎', '今天來園遊會是來看妹的嗎'] },
+    { name: '東華', title: '（待填）', story: '（待填）', image: loadImage('image/apple.png'), score: -15, weight: 2, phrases: ['不要選我 我會把你當掉', '你們怎麼那麼開心？那我們上課吼', '嘎北幾in 嘎杯基out'] },
+    { name: '佳衛', title: '氣球殺手', story: '（待填）', image: loadImage('image/balloon.png'), score: 0,   weight: 2, damage: 1, phrases: ['怎麼還沒寫出來', '來領一個 Project'] }
 ];
 
 const FACE_TIME = 0.8;      // 表情維持幾秒
@@ -84,6 +84,20 @@ const STORAGE_KEY = 'raccoon-leaderboard';
 
 let lastResult = null;
 
+const catchCounts = {};   // 這場接到每位老師幾次
+let killer = null;        // 最後一個扣咖啡的老師
+
+// 結束畫面的浣熊
+const ENDING_IMGS = {
+    sleep: 'image/sleepRaccon.png',
+    first: 'image/surpriseRaccon.png',
+    cheer: 'image/catchRaccon.png',
+    trash: 'image/garbageCanRaccon.png'
+};
+
+const RESULT_TIME = 20000;   // 結束畫面停留多久後自動回到首頁（毫秒）
+let resultTimer = null;
+
 // 進入售票口
 function goRegister() {
     gameState = 'register';
@@ -98,6 +112,7 @@ function goRegister() {
 function showScreen(id) {
     $('.screen').removeClass('active');
     if (id) $('#' + id).addClass('active');
+    else document.activeElement.blur();
 }
 
 // 回到開始畫面
@@ -201,17 +216,22 @@ function catchItem(item) {
     score += item.type.score;
 
     // 扣咖啡
-    if (item.type.damage) lives -= item.type.damage;
+    if (item.type.damage) {
+        lives -= item.type.damage;
+        killer = item.type;
+    }
 
     // 隨機選取該人物口頭禪
     const list = item.type.phrases;
     const text = list[Math.floor(Math.random() * list.length)];
-    addDanmaku(item.type.name + '：' + text);
+    addDanmaku(text);
 
     // 換表情
     if (item.type.damage) setFace('hurt');
     else if (item.type.score < 0) setFace('pointLoss');
     else setFace('normal');
+
+    catchCounts[item.type.name]++;
 }
 
 // 更新所有物件
@@ -298,7 +318,7 @@ function resize() {
 
     // 海報照 1400 × 800 設計，依照視窗大小等比例縮放
     const screenScale = Math.min(winW / 1400, winH / 800);
-    $('.poster, .booth').css('transform', 'scale(' + screenScale + ')');
+    $('.poster, .booth, .ending').css('transform', 'scale(' + screenScale + ')');
 }
 
 // 設定目前浣熊狀態
@@ -386,6 +406,99 @@ function renderRules() {
     }
 }
 
+function renderCast(outOfCoffee) {
+    const $list = $('#castList').empty();
+
+    for (const t of ITEM_TYPES) {
+        const n = catchCounts[t.name];
+
+        // 這位老師這場總共讓你加減了多少
+        let effect = '';
+        if (n > 0) {
+            if (t.damage) {
+                effect = '咖啡 −' + (t.damage * n);
+            } else {
+                const total = t.score * n;
+                effect = (total >= 0 ? '+' : '−') + Math.abs(total);
+            }
+        }
+
+        const $row = $('<div class="cast-row">')
+            .toggleClass('zero', n === 0)
+            .toggleClass('killer', outOfCoffee && t === killer);
+
+        $('<img>').attr('src', t.image.src).appendTo($row);
+
+        $('<div class="cast-who">')
+            .append($('<span>').text(t.name))
+            .append($('<i>').text('飾'))
+            .append($('<span>').text(t.title))
+            .appendTo($row);
+
+        $('<div class="cast-count">')
+            .text('×' + n)
+            .append($('<small>').text(effect))
+            .appendTo($row);
+
+        $('<div class="cast-story">').text(t.story).appendTo($row);
+
+        $list.append($row);
+    }
+}
+
+function showResult() {
+    const records = loadRecords();
+    const best = records.find(r => r.id === currentPlayer.id);   // 這個人的最佳紀錄
+    const rank = lastResult.rank;
+    const outOfCoffee = lives <= 0;
+
+    // ---- 浣熊 ----
+    let img;
+    if (outOfCoffee) img = ENDING_IMGS.sleep;
+    else if (rank === 1) img = ENDING_IMGS.first;
+    else if (rank <= 10) img = ENDING_IMGS.cheer;
+    else img = ENDING_IMGS.trash;
+    $('#endingImg').attr('src', img);
+
+    // ---- 印章 ----
+    let label;
+    if (rank <= 3) label = '領銜主演';
+    else if (rank <= 10) label = '特別演出';
+    else label = '臨時演員';
+
+    $('#endingStamp')
+        .text(label)
+        .append($('<b>').text('No.' + rank))
+        .toggleClass('gray', rank > 10);
+
+    // ---- 中間那行字 ----
+    const $msg = $('#endingMessage').empty();
+    if (outOfCoffee && killer) {
+        $msg.append('你被 ', $('<span class="killer">').text(killer.title), ' 擊倒了');
+    } else if (rank > 10) {
+        const gap = records[9].score - best.score + 1;
+        $msg.text('距離特別演出還差 ' + gap + ' 分');
+    } else if (!lastResult.isNewBest) {
+        $msg.text('最佳紀錄 ' + best.score + ' 分，目前第 ' + rank + ' 名');
+    } else if (rank === 1) {
+        $msg.text('破紀錄！登上第一名');
+    } else {
+        $msg.text('榮登' + label + '第 ' + rank + ' 名');
+    }
+
+    // ---- 其他資料 ----
+    $('#endingReason').text('— ' + endReason + ' —');
+    $('#endingName').text(currentPlayer.name);
+    $('#endingScore').text(score);
+    renderCast(outOfCoffee);
+
+    showScreen('result');
+
+    // 一段時間沒動作就回到首頁
+    clearTimeout(resultTimer);
+    resultTimer = setTimeout(goTitle, RESULT_TIME);
+}
+
 // 繪製上方資訊欄 (固定的東西)
 function drawHUD() {
     const midY = HUD_H / 2;
@@ -408,9 +521,6 @@ function drawHUD() {
         drawImgCentered(caffeeImg, 50 + i * 46, midY, 44);
     }
     ctx.globalAlpha = 1;
-
-    // 口頭禪
-    const barW = Math.min(W * 0.45, 640);
     
     ctx.textAlign = 'center';
     // 彈幕：只畫在範圍裡面
@@ -471,26 +581,6 @@ function drawGameOver() {
     if (lastResult.rank <= 10) {
         ctx.fillText('目前排名第 ' + lastResult.rank + ' 名', W / 2, H / 2 + 50);
     }    
-}
-
-// 遊戲結束 → 更改狀態
-function gameOver(reason) {
-    gameState = 'over';
-    endReason = reason;
-    lastResult = submitScore(currentPlayer, score);
-}
-
-// 重新開始 → 回到初始狀態
-function resetGame() {
-    items.length = 0;
-    score = 0;
-    lives = MAX_LIVES;
-    timeLeft = GAME_TIME;
-    danmakus.length = 0;
-    spawnTimer = 0;
-    player.x = W / 2;
-    gameState = 'playing';
-    setFace('normal');
 }
 
 // 讀出所有紀錄；沒有資料或資料壞掉，就回傳空陣列
@@ -572,6 +662,46 @@ function renderLeaderboard(records) {
     }
 }
 
+// 遊戲結束 → 更改狀態
+function gameOver(reason) {
+    gameState = 'over';
+    endReason = reason;
+    lastResult = submitScore(currentPlayer, score);
+    showResult();
+}
+
+// 重新開始 → 回到初始狀態
+function resetGame() {
+    items.length = 0;
+    score = 0;
+    lives = MAX_LIVES;
+    timeLeft = GAME_TIME;
+    danmakus.length = 0;
+    spawnTimer = 0;
+    player.x = W / 2;
+    gameState = 'playing';
+    setFace('normal');
+    for (const t of ITEM_TYPES) catchCounts[t.name] = 0;
+    killer = null;
+}
+
+function goTitle() {
+    clearTimeout(resultTimer);
+    gameState = 'title';
+    renderLeaderboard(loadRecords());
+    showScreen('title');
+}
+
+function playAgain() {
+    clearTimeout(resultTimer);
+    showScreen(null);
+    resetGame();
+}
+
+$('#playAgain').on('click', playAgain);
+
+$('#nextPlayer').on('click', goTitle);
+
 // 按「前往售票口」
 $('#toTicket').on('click', function() {
     goRegister();
@@ -587,7 +717,7 @@ $('#buyTicket').on('click', function() {
         return;
     }
     if (!ID_PATTERN.test(id)) {
-        $('#registerError').text('學號格式不對，例如 U11416020');
+        $('#registerError').text('學號格式不對，例如 A11520701');
         return;
     }
 
@@ -623,7 +753,7 @@ $(document).on('keydown', function(e) {
     keys[e.code] = true;
 
     // 空白鍵 → 重啟遊戲
-    if (e.code === 'Space' && gameState === 'over') resetGame();
+    if (e.code === 'Space' && gameState === 'over') playAgain();
 
     if (e.code === 'Escape' && gameState === 'over') goTitle();
 });
@@ -658,7 +788,7 @@ $(function() {
     // 收集遊戲裡會出現的文字
     let text = '浣熊生存危機咖啡續命口頭禪時間到了咖啡喝完分數按空白鍵再玩一次SCORE0123456789:：「」';
     for (const t of ITEM_TYPES) {
-        text += t.name + t.phrases.join('');
+        text += t.name + t.title + t.story + t.phrases.join('');
     }
 
     document.fonts.load('24px "Naikai"', text)

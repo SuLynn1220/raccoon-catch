@@ -7,7 +7,16 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+    <!-- 載入中 -->
+    <div id="loading" class="screen active">
+        <div class="loading-box">
+            <img src="image/loadingRaccon.png" alt="">
+            <p>載入中⋯⋯</p>
+        </div>
+    </div>
+
     <canvas id="game"></canvas>
+
     <!-- 開始畫面：電影海報 -->
     <div id="title" class="screen">
         <div class="poster">
@@ -31,7 +40,7 @@
 
                 <!-- 中：主角 -->
                 <div class="poster-hero">
-                    <img src="image/raccon.png" alt="浣熊">
+                    <img src="image/pointerRaccon.png" alt="浣熊">
                     <p>主角：浣熊</p>
                 </div>
 
@@ -58,12 +67,47 @@
                 <p class="booth-title">浣熊生存危機</p>
                 <p class="booth-sub">全票一張　片長 60 秒</p>
                 <label>姓名 <input id="playerName" maxlength="10" autocomplete="off"></label>
-                <label>學號 <input id="playerId" maxlength="9" autocomplete="off" placeholder="U11416020"></label>
+                <label>學號 <input id="playerId" maxlength="9" autocomplete="off" placeholder="A11520701"></label>
                 <p id="registerError" class="error"></p>
                 <div class="booth-buttons">
                     <button id="backToTitle" class="booth-back">← 返回</button>
                     <button id="buyTicket" class="booth-buy">購票入場</button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 結束畫面：本片殺青 -->
+    <div id="result" class="screen">
+        <div class="ending">
+            <!-- 左：浣熊 -->
+            <div class="ending-pic"><img id="endingImg" alt="浣熊"></div>
+
+            <!-- 中：成績 -->
+            <div class="ending-main">
+                <p id="endingReason" class="ending-reason"></p>
+                <h1 class="ending-title">本片殺青</h1>
+                <div class="ending-credit">
+                    <div class="ending-label">主　演</div>
+                    <div id="endingName" class="ending-name"></div>
+                    <div class="ending-label">演出分數</div>
+                    <div class="ending-score"><span id="endingScore"></span> 分</div>
+                </div>
+                <div class="ending-result">
+                    <div id="endingStamp" class="ending-stamp"></div>
+                    <span id="endingMessage"></span>
+                </div>
+                <div class="ending-buttons">
+                    <button id="playAgain" class="btn-main">再演一場</button>
+                    <button id="nextPlayer" class="btn-sub">換下一位</button>
+                </div>
+                <p class="ending-hint">20 秒後自動回到首頁</p>
+            </div>
+
+            <!-- 右：共同演出 -->
+            <div class="ending-cast">
+                <h2>共同演出</h2>
+                <div id="castList"></div>
             </div>
         </div>
     </div>
