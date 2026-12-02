@@ -27,9 +27,9 @@ const raccoonImgs = {
 const keys = {};
 
 const ITEM_TYPES = [
-    { name: '姊姊',   image: loadImage('image/floder.png'), score: 50,  weight: 1, phrases: ['姊姊口頭禪 1', '姊姊口頭禪 2', '姊姊口頭禪 3'] },
+    { name: '姊姊',   image: loadImage('image/floder.png'), score: 50,  weight: 1, phrases: ['你真的超級棒的！', '姊姊很為你們驕傲', '希望你們能越來越好'] },
     { name: '瑞鍾',   image: loadImage('image/badminton.png'), score: 30,  weight: 2, phrases: ['這樣子會變得很有趣哦', '給你們加分作業吧 救救你們的期中'] },
-    { name: '世聰',   image: loadImage('image/basketball.png'), score: 20,  weight: 3, phrases: ['世聰口頭禪 1', '世聰口頭禪 2', '世聰口頭禪 3'] },
+    { name: '世聰',   image: loadImage('image/basketball.png'), score: 20,  weight: 3, phrases: ['這很難嗎？應該蠻簡單的吧！', '今天來好少人', '（點頭燦笑）'] },
     { name: '系主任', image: loadImage('image/usb.png'), score: 10,  weight: 4, phrases: ['這我不知道去找姐姐', '怎麼了 在把妹嗎', '今天來園遊會是來看妹的嗎'] },
     { name: '東華',   image: loadImage('image/apple.png'), score: -15, weight: 2, phrases: ['不要選我 我會把你當掉', '你們怎麼那麼開心？那我們上課吼', '嘎北幾in 嘎杯基out'] },
     { name: '佳衛',   image: loadImage('image/balloon.png'), score: 0,   weight: 2, damage: 1, phrases: ['怎麼還沒寫出來', '來領一個 Project'] }
@@ -71,8 +71,41 @@ const DANMAKU_GAP = 40;             // 同一條軌道上，兩則彈幕之間�
 const danmakus = [];                // 目前所有的彈幕
 
 // 遊戲狀態
-let gameState = 'playing';
+let gameState = 'title';
 let endReason = '';
+
+// 目前玩家
+let currentPlayer = null;
+
+// 學號格式：一個英文字母 + 8 個數字
+const ID_PATTERN = /^[A-Z]\d{8}$/;
+
+const STORAGE_KEY = 'raccoon-leaderboard';
+
+let lastResult = null;
+
+// 進入售票口
+function goRegister() {
+    gameState = 'register';
+    showScreen('register');
+    $('#playerName').val('');
+    $('#playerId').val('');
+    $('#registerError').text('');
+    $('#playerName').focus();   // 游標直接放在姓名欄
+}
+
+// 只顯示指定的畫面；傳 null 就是全部隱藏（遊戲中）
+function showScreen(id) {
+    $('.screen').removeClass('active');
+    if (id) $('#' + id).addClass('active');
+}
+
+// 回到開始畫面
+function goTitle() {
+    gameState = 'title';
+    renderLeaderboard(loadRecords());
+    showScreen('title');
+}
 
 function loadImage(src) {
     const img = new Image();
@@ -262,8 +295,13 @@ function resize() {
     canvas.height = winH * dpr;
 
     ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+
+    // 海報照 1400 × 800 設計，依照視窗大小等比例縮放
+    const screenScale = Math.min(winW / 1400, winH / 800);
+    $('.poster, .booth').css('transform', 'scale(' + screenScale + ')');
 }
 
+// 設定目前浣熊狀態
 function setFace(face) {
     player.face = face;
     player.faceTimer = (face === 'normal') ? 0 : FACE_TIME;
@@ -311,23 +349,41 @@ function draw() {
     ctx.drawImage(raccoonImg, player.x - w / 2, player.y - h / 2, w, h);
 }
 
-// 繪製遊戲結束畫面
-function drawGameOver() {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.fillRect(0, 0, W, H);
-    
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    
-    ctx.font = 'bold 64px ' + FONT;
-    ctx.fillText(endReason, W / 2, H / 2 - 80);
+// 依照 ITEM_TYPES 產生生存規則裡的圖片和分數
+function renderRules() {
+    const $good = $('#goodItems').empty();
+    const $bad = $('#badItems').empty();
 
-    ctx.font = 'bold 40px ' + FONT;
-    ctx.fillText('分數：' + score, W / 2, H / 2);
-    
-    ctx.font = '26px ' + FONT;
-    ctx.fillText('按空白鍵再玩一次', W / 2, H / 2 + 80);
+    for (const t of ITEM_TYPES) {
+        let text, cls;
+        if (t.damage) {
+            text = '咖啡 −' + t.damage;
+            cls = 'minus';
+        } else if (t.score > 0) {
+            text = '+' + t.score;
+            cls = 'plus';
+        } else {
+            text = '−' + Math.abs(t.score);
+            cls = 'minus';
+        }
+
+        const $it = $('<div class="it">');
+        $('<img>').attr('src', t.image.src).appendTo($it);
+        $('<span class="s">').addClass(cls).text(text).appendTo($it);
+
+        // 加分的放第二條，其他的放第三條
+        if (t.score > 0) $good.append($it);
+        else $bad.append($it);
+    }
+
+    // 第四條：漏接扣幾分
+    $('#missPenalty').text(Math.abs(MISS_PENALTY));
+
+    // 第五條：有幾杯咖啡就放幾個咖啡杯
+    const $cups = $('#cups').empty();
+    for (let i = 0; i < MAX_LIVES; i++) {
+        $('<img>').attr('src', caffeeImg.src).appendTo($cups);
+    }
 }
 
 // 繪製上方資訊欄 (固定的東西)
@@ -393,10 +449,35 @@ function drawHUD() {
     if (gameState === 'over') drawGameOver();
 }
 
+// 繪製遊戲結束畫面
+function drawGameOver() {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.fillRect(0, 0, W, H);
+    
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    
+    ctx.font = 'bold 64px ' + FONT;
+    ctx.fillText(endReason, W / 2, H / 2 - 80);
+
+    ctx.font = 'bold 40px ' + FONT;
+    ctx.fillText('分數：' + score, W / 2, H / 2);
+    
+    ctx.font = '26px ' + FONT;
+    ctx.fillText('空白鍵：再玩一次　　Esc：換下一位', W / 2, H / 2 + 110);
+
+    ctx.font = '30px ' + FONT;
+    if (lastResult.rank <= 10) {
+        ctx.fillText('目前排名第 ' + lastResult.rank + ' 名', W / 2, H / 2 + 50);
+    }    
+}
+
 // 遊戲結束 → 更改狀態
 function gameOver(reason) {
     gameState = 'over';
     endReason = reason;
+    lastResult = submitScore(currentPlayer, score);
 }
 
 // 重新開始 → 回到初始狀態
@@ -412,6 +493,126 @@ function resetGame() {
     setFace('normal');
 }
 
+// 讀出所有紀錄；沒有資料或資料壞掉，就回傳空陣列
+function loadRecords() {
+    try {
+        const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        return Array.isArray(data) ? data : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+// 把所有紀錄存回去
+function saveRecords(records) {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    } catch (e) {
+        console.log('排行榜儲存失敗');
+    }
+}
+
+// 存入這次的成績；回傳 { rank: 目前名次, isNewBest: 是否刷新自己的最高分 }
+function submitScore(player, score) {
+    const records = loadRecords();
+    const old = records.find(r => r.id === player.id);
+    let isNewBest = false;
+
+    if (!old) {
+        // 第一次玩：新增一筆
+        records.push({ id: player.id, name: player.name, score: score, time: Date.now() });
+        isNewBest = true;
+    } else if (score > old.score) {
+        // 玩過了，而且這次比較高：更新
+        old.score = score;
+        old.name = player.name;
+        old.time = Date.now();
+        isNewBest = true;
+    }
+    // 玩過但這次比較低：什麼都不做
+    
+    // 分數高的排前面；同分的話，比較早達到的排前面
+    records.sort((a, b) => b.score - a.score || a.time - b.time);
+    saveRecords(records);
+    
+    const rank = records.findIndex(r => r.id === player.id) + 1;
+    return { rank: rank, isNewBest: isNewBest };
+}
+
+// 遮住中間姓名
+function maskName(name) {
+    if (name.length <= 1) return name;
+    if (name.length === 2) return name[0] + '○';
+    return name[0] + '○'.repeat(name.length - 2) + name[name.length - 1];
+}
+
+// 畫出排行榜；records 是依分數排好的陣列，例如 [{ name: '陳○廷', score: 820 }, ...]
+function renderLeaderboard(records) {
+    const $lead = $('#leadStars').empty();
+    const $sub = $('#subStars').empty();
+
+    for (let i = 0; i < 10; i++) {
+        const r = records[i];                       // 這個名次沒有人的話會是 undefined
+        const name = r ? r.name : '虛位以待';
+
+        if (i < 3) {
+            // 前三名：領銜主演
+            const $box = $('<div>');
+            $('<span class="rank">').text('第' + '一二三'[i] + '名').appendTo($box);
+            $('<div class="nm">').text(name).toggleClass('empty', !r).toggleClass('long', name.length > 3).appendTo($box);   // 超過 3 個字，字縮小一點
+            $('<div class="sc">').text(r ? r.score + ' 分' : '').appendTo($box);
+            $lead.append($box);
+        } else {
+            // 第 4～10 名：特別演出
+            const $row = $('<span>').toggleClass('empty', !r);
+            $('<span>').text((i + 1) + '　' + name).appendTo($row);
+            $('<i>').text(r ? r.score : '').appendTo($row);
+            $sub.append($row);
+        }
+    }
+}
+
+// 按「前往售票口」
+$('#toTicket').on('click', function() {
+    goRegister();
+});
+
+// 購票入場：檢查資料，沒問題就開始遊戲
+$('#buyTicket').on('click', function() {
+    const name = $('#playerName').val().trim();
+    const id = $('#playerId').val().trim().toUpperCase();
+
+    if (name === '') {
+        $('#registerError').text('請填寫姓名');
+        return;
+    }
+    if (!ID_PATTERN.test(id)) {
+        $('#registerError').text('學號格式不對，例如 U11416020');
+        return;
+    }
+
+    currentPlayer = { name: name, id: id };
+    showScreen(null);
+    resetGame();
+});
+
+// 返回海報
+$('#backToTitle').on('click', function() {
+    goTitle();
+});
+
+// 在輸入框按 Enter 也能送出（注音選字時的 Enter 不算）
+$('#playerName, #playerId').on('keydown', function(e) {
+    if (e.key === 'Enter' && !e.originalEvent.isComposing) {
+        $('#buyTicket').click();
+    }
+});
+
+// 重新輸入時，把錯誤訊息清掉
+$('#playerName, #playerId').on('input', function() {
+    $('#registerError').text('');
+});
+
 // 改變視窗大小時重設尺寸
 $(window).on('resize', function() {
     resize();
@@ -423,6 +624,8 @@ $(document).on('keydown', function(e) {
 
     // 空白鍵 → 重啟遊戲
     if (e.code === 'Space' && gameState === 'over') resetGame();
+
+    if (e.code === 'Escape' && gameState === 'over') goTitle();
 });
 
 // 放開按鍵
@@ -458,8 +661,13 @@ $(function() {
         text += t.name + t.phrases.join('');
     }
 
-    // 等字體下載完再開始遊戲
-    document.fonts.load('24px "Naikai"', text).finally(function() {
+    document.fonts.load('24px "Naikai"', text)
+    .catch(function() {
+        console.log('字體載入失敗，改用備用字體');
+    })
+    .finally(function() {
+        renderRules();
+        goTitle();
         lastTime = performance.now();
         requestAnimationFrame(loop);
     });

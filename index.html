@@ -8,6 +8,65 @@
 </head>
 <body>
     <canvas id="game"></canvas>
+    <!-- 開始畫面：電影海報 -->
+    <div id="title" class="screen">
+        <div class="poster">
+            <div class="poster-top">
+                <span>資科系系學會 鉅獻</span>
+                <span>★ 全台首映 ★</span>
+            </div>
+            <h1 class="poster-title">浣熊生存危機</h1>
+            <p class="poster-tag">—— 老師們的東西從天而降，牠能撐過六十秒嗎？ ——</p>
+
+            <div class="poster-main">
+                <!-- 左：生存規則 -->
+                <div class="poster-box rules">
+                    <h2>生存規則</h2>
+                    <div class="rule"><b>第一條</b><span>按 ← → 移動，接住掉下來的東西</span></div>
+                    <div class="rule"><b>第二條</b><div>接到這些會加分<div id="goodItems" class="items"></div></div></div>
+                    <div class="rule"><b>第三條</b><div>這些千萬別接<div id="badItems" class="items"></div></div></div>
+                    <div class="rule"><b>第四條</b><span>漏接加分的東西，扣 <span id="missPenalty"></span> 分</span></div>
+                    <div class="rule"><b>第五條</b><span><span id="cups"></span>喝完即生存失敗</span></div>
+                </div>
+
+                <!-- 中：主角 -->
+                <div class="poster-hero">
+                    <img src="image/raccon.png" alt="浣熊">
+                    <p>主角：浣熊</p>
+                </div>
+
+                <!-- 右：排行榜 -->
+                <div class="poster-box stars">
+                    <h2>領銜主演</h2>
+                    <div id="leadStars" class="lead"></div>
+                    <div class="sub">
+                        <div class="sub-title">特別演出</div>
+                        <div id="subStars" class="sub-list"></div>
+                    </div>
+                </div>
+            </div>
+
+            <button id="toTicket" class="poster-btn">前往售票口 →</button>
+        </div>
+    </div>
+
+    <!-- 售票口 -->
+    <div id="register" class="screen">
+        <div class="booth">
+            <div class="booth-sign">售 票 口</div>
+            <div class="booth-window">
+                <p class="booth-title">浣熊生存危機</p>
+                <p class="booth-sub">全票一張　片長 60 秒</p>
+                <label>姓名 <input id="playerName" maxlength="10" autocomplete="off"></label>
+                <label>學號 <input id="playerId" maxlength="9" autocomplete="off" placeholder="U11416020"></label>
+                <p id="registerError" class="error"></p>
+                <div class="booth-buttons">
+                    <button id="backToTitle" class="booth-back">← 返回</button>
+                    <button id="buyTicket" class="booth-buy">購票入場</button>
+                </div>
+            </div>
+        </div>
+    </div>
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="game.js"></script>
 </body>
