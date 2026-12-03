@@ -64,9 +64,12 @@ let lives = MAX_LIVES;
 // 資訊欄高度
 const HUD_H = 90;
 
+// 資訊列左右兩邊各留多寬
+const HUD_SIDE = 300;
+
 // 彈幕 (口頭禪)
 const DANMAKU_SPEED = 220;          // 每秒往左移動多少
-const DANMAKU_LANES = [28, 64];     // 兩條軌道的 y 座標
+const DANMAKU_LANES = [31, 59];     // 兩條軌道的 y 座標
 const DANMAKU_GAP = 40;             // 同一條軌道上，兩則彈幕之間至少隔多遠
 const danmakus = [];                // 目前所有的彈幕
 
@@ -97,6 +100,18 @@ const ENDING_IMGS = {
 
 const RESULT_TIME = 20000;   // 結束畫面停留多久後自動回到首頁（毫秒）
 let resultTimer = null;
+
+// 底片邊條
+const FILM_W = 56;          // 邊條寬度
+const HOLE_H = 18;          // 齒孔高度
+const HOLE_GAP = 22;        // 齒孔之間的間隔
+const FILM_SPEED = 40;      // 齒孔往下跑的速度（每秒）
+let filmOffset = 0;         // 齒孔目前往下移了多少
+
+// 地上虛線
+const GROUND_Y = H - 22;
+
+let take = 1;   // 這位玩家第幾次演出
 
 // 進入售票口
 function goRegister() {
@@ -141,6 +156,14 @@ function getDanmakuArea() {
     };
 }
 
+// 彈幕的範圍：左右對稱，所以一定置中
+function getDanmakuArea() {
+    return {
+        left: HUD_SIDE,
+        right: W - HUD_SIDE
+    };
+}
+
 function lerp(a, b, t) {
     return a + (b - a) * t;
 }
@@ -172,6 +195,24 @@ function addDanmaku(text) {
     danmakus.push({ text: text, width: width, lane: lane, x: x });
 }
 
+// 畫底片
+function drawFilmStrips() {
+    const period = HOLE_H + HOLE_GAP;
+    const startY = (filmOffset % period) - period;
+
+    for (const x of [0, W - FILM_W]) {
+        // 黑色邊條
+        ctx.fillStyle = '#2C2C2A';
+        ctx.fillRect(x, 0, FILM_W, H);
+
+        // 米色齒孔
+        ctx.fillStyle = '#F7EEDC';
+        for (let y = startY; y < H; y += period) {
+            ctx.fillRect(x + 14, y, FILM_W - 28, HOLE_H);
+        }
+    }
+}
+
 // 依照權重隨機選取掉落物
 function pickType() {
     let total = 0;
@@ -192,7 +233,7 @@ function spawnItem() {
     const half = ITEM_SIZE / 2;
     items.push({
         type: pickType(),
-        x: half + Math.random() * (W - ITEM_SIZE),
+        x: FILM_W + half + Math.random() * (W - FILM_W * 2 - ITEM_SIZE),
         y: -half,
         speed: (200 + Math.random() * 60) * lerp(SPEED_START, SPEED_END, getProgress())
     });
@@ -237,6 +278,9 @@ function catchItem(item) {
 // 更新所有物件
 function update(dt) {
     if (gameState !== 'playing') return;
+
+    // 移動底片
+    filmOffset += FILM_SPEED * dt;
     
     // 移動浣熊
     let dir = 0;
@@ -247,8 +291,8 @@ function update(dt) {
 
     // 防止浣熊超出畫面
     const half = player.size / 2;
-    player.x = Math.max(player.x, half);
-    player.x = Math.min(player.x, W - half);
+    if (player.x < FILM_W + half) player.x = FILM_W + half;
+    if (player.x > W - FILM_W - half) player.x = W - FILM_W - half;
     
     // 產生掉落物
     spawnTimer -= dt;
@@ -349,24 +393,61 @@ function drawImgCentered(img, cx, cy, size) {
     ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
 }
 
+function drawScene() {
+    // 地面的虛線
+    ctx.strokeStyle = '#D3B98A';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);   // 畫 8、空 6
+    ctx.beginPath();
+    ctx.moveTo(FILM_W, GROUND_Y);
+    ctx.lineTo(W - FILM_W, GROUND_Y);
+    ctx.stroke();
+    ctx.setLineDash([]);       // 記得改回實線！
+
+    // 場記
+    ctx.fillStyle = '#BA7517';
+    ctx.font = '16px ' + FONT;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('第 1 場　第 1 鏡　TAKE ' + take, FILM_W + 22, HUD_H + 12);
+}
+
+function drawVignette() {
+    const cx = W / 2;
+    const cy = H / 2;
+    const gradient = ctx.createRadialGradient(
+        cx, cy, H * 0.45,      // 內圈：圓心、半徑（這個範圍以內完全透明）
+        cx, cy, W * 0.65       // 外圈：圓心、半徑（到這裡最暗）
+    );
+    gradient.addColorStop(0, 'rgba(113, 43, 19, 0)');      // 內圈：透明
+    gradient.addColorStop(1, 'rgba(113, 43, 19, 0.22)');   // 外圈：淡淡的咖啡色
+
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, W, H);
+}
+
 // 繪製掉落物及浣熊 (會移動的東西)
 function draw() {
-    // 掉落物
-    ctx.fillStyle = '#f7f5ec';
+    // 背景
+    ctx.fillStyle = '#FAEEDA';
     ctx.fillRect(0, 0, W, H);
-    
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    
+
+    // 地面、場記（要在掉落物之前，才會被蓋在下面）
+    drawScene();
+
+    // 掉落物
     for (const item of items) {
         drawImgCentered(item.type.image, item.x, item.y, ITEM_SIZE);
     }
-    
+
     // 浣熊
     const raccoonImg = getRaccoonImg();
     const w = player.size;
     const h = player.size * raccoonImg.height / raccoonImg.width;
     ctx.drawImage(raccoonImg, player.x - w / 2, player.y - h / 2, w, h);
+
+    // 暗角（要在資訊列之前）
+    drawVignette();
 }
 
 // 依照 ITEM_TYPES 產生生存規則裡的圖片和分數
@@ -502,85 +583,84 @@ function showResult() {
 // 繪製上方資訊欄 (固定的東西)
 function drawHUD() {
     const midY = HUD_H / 2;
-    
-    // 框出上方區域
-    // ctx.fillStyle = '#fffdf6';
-    // ctx.fillRect(0, 0, W, HUD_H);
-    // ctx.strokeStyle = '#555';
-    // ctx.lineWidth = 2;
-    // ctx.beginPath();
-    // ctx.moveTo(0, HUD_H);
-    // ctx.lineTo(W, HUD_H);
-    // ctx.stroke();
-    
-    ctx.textBaseline = 'middle';
-    
-    // 咖啡
+
+    // --- 底色和下緣的雙線 ---
+    ctx.fillStyle = '#F5E0C4';
+    ctx.fillRect(0, 0, W, HUD_H);
+
+    ctx.strokeStyle = '#993C1D';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, HUD_H - 5);
+    ctx.lineTo(W, HUD_H - 5);
+    ctx.moveTo(0, HUD_H - 1);
+    ctx.lineTo(W, HUD_H - 1);
+    ctx.stroke();
+
+    // --- 左：咖啡 ---
     for (let i = 0; i < MAX_LIVES; i++) {
         ctx.globalAlpha = i < lives ? 1 : 0.2;
-        drawImgCentered(caffeeImg, 50 + i * 46, midY, 44);
+        drawImgCentered(caffeeImg, FILM_W + 34 + i * 46, midY, 44);
     }
     ctx.globalAlpha = 1;
-    
-    ctx.textAlign = 'center';
-    // 彈幕：只畫在範圍裡面
+
+    // --- 中：彈幕 ---
     const area = getDanmakuArea();
+
+    // 上下兩條線
+    ctx.strokeStyle = '#993C1D';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(area.left, midY - 29);
+    ctx.lineTo(area.right, midY - 29);
+    ctx.moveTo(area.left, midY + 29);
+    ctx.lineTo(area.right, midY + 29);
+    ctx.stroke();
+
+    // 彈幕文字，只畫在範圍裡面
     ctx.save();
     ctx.beginPath();
     ctx.rect(area.left, 0, area.right - area.left, HUD_H);
     ctx.clip();
 
-    ctx.fillStyle = '#333';
+    ctx.fillStyle = '#712B13';
     ctx.font = '24px ' + FONT;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     for (const d of danmakus) {
         ctx.fillText(d.text, d.x, DANMAKU_LANES[d.lane]);
     }
-
     ctx.restore();
 
-    // 分數
-    const boxW = 180;
-    const boxX = W - boxW - 24;
-    
-    ctx.fillStyle = '#333';
-    ctx.font = 'bold 28px ' + FONT;
-    ctx.textAlign = 'center';
-    ctx.fillText('SCORE ' + score, boxX + boxW / 2, midY);
-    
-    // 倒數計時
-    ctx.fillStyle = timeLeft <= 10 ? '#d33' : '#333';
-    ctx.font = 'bold 28px ' + FONT;
+    // --- 右：時間｜分數（從最右邊往左排）---
+    let x = W - FILM_W - 24;
     ctx.textAlign = 'right';
-    ctx.fillText('⏱ ' + Math.ceil(timeLeft), boxX - 20, midY);
-    
-    // 遊戲結束畫面
-    if (gameState === 'over') drawGameOver();
-}
-
-// 繪製遊戲結束畫面
-function drawGameOver() {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.fillRect(0, 0, W, H);
-    
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    
-    ctx.font = 'bold 64px ' + FONT;
-    ctx.fillText(endReason, W / 2, H / 2 - 80);
 
-    ctx.font = 'bold 40px ' + FONT;
-    ctx.fillText('分數：' + score, W / 2, H / 2);
-    
-    ctx.font = '26px ' + FONT;
-    ctx.fillText('空白鍵：再玩一次　　Esc：換下一位', W / 2, H / 2 + 110);
+    // 「分」
+    ctx.fillStyle = '#A32D2D';
+    ctx.font = '20px ' + FONT;
+    ctx.fillText('分', x, midY + 4);
+    x -= ctx.measureText('分').width + 8;
 
-    ctx.font = '30px ' + FONT;
-    if (lastResult.rank <= 10) {
-        ctx.fillText('目前排名第 ' + lastResult.rank + ' 名', W / 2, H / 2 + 50);
-    }    
+    // 分數的數字
+    ctx.font = '36px ' + FONT;
+    ctx.fillText(score, x, midY);
+    x -= ctx.measureText(String(score)).width + 20;
+
+    // 分隔線
+    ctx.strokeStyle = '#D3B98A';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, midY - 17);
+    ctx.lineTo(x, midY + 17);
+    ctx.stroke();
+    x -= 20;
+
+    // 倒數計時（剩 10 秒變紅色）
+    ctx.fillStyle = timeLeft <= 10 ? '#A32D2D' : '#993C1D';
+    ctx.font = '28px ' + FONT;
+    ctx.fillText('⏱ ' + Math.ceil(timeLeft), x, midY);
 }
 
 // 讀出所有紀錄；沒有資料或資料壞掉，就回傳空陣列
@@ -693,6 +773,7 @@ function goTitle() {
 }
 
 function playAgain() {
+    take++;
     clearTimeout(resultTimer);
     showScreen(null);
     resetGame();
@@ -776,6 +857,7 @@ function loop(now) {
     update(dt);
     draw();
     drawHUD();
+    drawFilmStrips();
 
     requestAnimationFrame(loop);
 }
