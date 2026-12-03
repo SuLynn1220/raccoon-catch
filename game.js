@@ -27,12 +27,12 @@ const raccoonImgs = {
 const keys = {};
 
 const ITEM_TYPES = [
-    { name: '姊姊', title: '（待填）', story: '（待填）', image: loadImage('image/floder.png'), score: 50,  weight: 1, phrases: ['你真的超級棒的！', '姊姊很為你們驕傲', '希望你們能越來越好'] },
-    { name: '瑞鍾', title: '（待填）', story: '（待填）', image: loadImage('image/badminton.png'), score: 30,  weight: 2, phrases: ['這樣子會變得很有趣哦', '給你們加分作業吧 救救你們的期中'] },
-    { name: '世聰', title: '（待填）', story: '（待填）', image: loadImage('image/basketball.png'), score: 20,  weight: 3, phrases: ['這很難嗎？應該蠻簡單的吧！', '今天來好少人', '（點頭燦笑）'] },
-    { name: '系主任', title: '（待填）', story: '（待填）', image: loadImage('image/usb.png'), score: 10,  weight: 4, phrases: ['這我不知道去找姐姐', '怎麼了 在把妹嗎', '今天來園遊會是來看妹的嗎'] },
-    { name: '東華', title: '（待填）', story: '（待填）', image: loadImage('image/apple.png'), score: -15, weight: 2, phrases: ['不要選我 我會把你當掉', '你們怎麼那麼開心？那我們上課吼', '嘎北幾in 嘎杯基out'] },
-    { name: '佳衛', title: '氣球殺手', story: '（待填）', image: loadImage('image/balloon.png'), score: 0,   weight: 2, damage: 1, phrases: ['怎麼還沒寫出來', '來領一個 Project'] }
+    { name: '姊姊', title: '系辦總管', story: '系辦大小事一手包辦，桌上永遠一疊資料夾', image: loadImage('image/floder.png'), score: 50,  weight: 1, phrases: ['你真的超級棒的！', '姊姊很為你們驕傲', '希望你們能越來越好'] },
+    { name: '瑞鍾', title: '羽球強者', story: '傳說有學長找她單挑羽球，結果輸了', image: loadImage('image/badminton.png'), score: 30,  weight: 2, phrases: ['這樣子會變得很有趣哦', '給你們加分作業吧 救救你們的期中'] },
+    { name: '世聰', title: '籃球達人', story: '離散沒過？籃球單挑贏他就讓你過', image: loadImage('image/basketball.png'), score: 20,  weight: 3, phrases: ['這很難嗎？應該蠻簡單的吧！', '今天來好少人', '（點頭燦笑）'] },
+    { name: '系主任', title: '資安高手', story: '小心你的電腦被他的隨身碟入侵', image: loadImage('image/usb.png'), score: 10,  weight: 4, phrases: ['這我不知道去找姐姐', '怎麼了 在把妹嗎', '今天來園遊會是來看妹的嗎'] },
+    { name: '東華', title: 'Mac愛好者', story: 'Mac 資深用戶，隨時都在推坑', image: loadImage('image/apple.png'), score: -15, weight: 2, phrases: ['不要選我 我會把你當掉', '你們怎麼那麼開心？那我們上課吼', '嘎北幾in 嘎杯基out'] },
+    { name: '佳衛', title: '氣球殺手', story: '解一題發一顆氣球，辦公室氣球滿天飛', image: loadImage('image/balloon.png'), score: 0,   weight: 2, damage: 1, phrases: ['怎麼還沒寫出來', '來領一個 Project'] }
 ];
 
 const FACE_TIME = 0.8;      // 表情維持幾秒

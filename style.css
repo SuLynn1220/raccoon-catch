@@ -450,7 +450,7 @@ canvas {
 .ending-name {
     font-size: 32px;
     letter-spacing: 6px;
-    margin-bottom: 4px;
+    margin: 5px 0 4px 0;
 }
 
 .ending-score {
