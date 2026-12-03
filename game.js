@@ -113,6 +113,19 @@ const GROUND_Y = H - 22;
 
 let take = 1;   // 這位玩家第幾次演出
 
+const popups = [];          // 目前畫面上跳出來的分數
+const POPUP_TIME = 0.8;     // 每個顯示幾秒
+
+const COUNTDOWN_TIME = 3.8;   // 倒數總長：3、2、1 各 1 秒，「開拍！」0.8 秒
+const GO_TIME = 0.8;          // 「開拍！」顯示多久
+const CUT_TIME = 1.2;         // 「卡！」顯示多久
+let countdown = 0;
+let cutTimer = 0;
+
+function addPopup(text, x, y, color) {
+    popups.push({ text: text, x: x, y: y, color: color, timer: POPUP_TIME });
+}
+
 // 進入售票口
 function goRegister() {
     gameState = 'register';
@@ -273,10 +286,36 @@ function catchItem(item) {
     else setFace('normal');
 
     catchCounts[item.type.name]++;
+
+    // 跳出分數
+    if (item.type.damage) {
+        addPopup('咖啡 −' + item.type.damage, item.x, item.y, '#A32D2D');
+    } else if (item.type.score > 0) {
+        addPopup('+' + item.type.score, item.x, item.y, '#3B6D11');
+    } else {
+        addPopup('−' + Math.abs(item.type.score), item.x, item.y, '#A32D2D');
+    }
 }
 
 // 更新所有物件
 function update(dt) {
+    // 倒數中：只扣倒數時間，遊戲還不開始
+    if (gameState === 'countdown') {
+        countdown -= dt;
+        if (countdown <= 0) gameState = 'playing';
+        return;
+    }
+    
+    // 喊卡中：停一下，再顯示結束畫面
+    if (gameState === 'cut') {
+        cutTimer -= dt;
+        if (cutTimer <= 0) {
+            gameState = 'over';
+            showResult();
+        }
+        return;
+    }
+    
     if (gameState !== 'playing') return;
 
     // 移動底片
@@ -315,7 +354,10 @@ function update(dt) {
             catchItem(item);
             items.splice(i, 1);
         } else if (item.y - ITEM_SIZE / 2 > H) {
-            if (item.type.score > 0) score += MISS_PENALTY;
+            if (item.type.score > 0) {
+                score += MISS_PENALTY;
+                addPopup('−' + Math.abs(MISS_PENALTY), item.x, GROUND_Y - 24, '#A32D2D');
+            }
             items.splice(i, 1);
         }
     }
@@ -329,6 +371,14 @@ function update(dt) {
         const d = danmakus[i];
         d.x -= DANMAKU_SPEED * dt;
         if (d.x + d.width < area.left) danmakus.splice(i, 1);
+    }
+
+    // 跳出來的分數：往上飄，時間到就刪掉
+    for (let i = popups.length - 1; i >= 0; i--) {
+        const p = popups[i];
+        p.y -= 60 * dt;       // 每秒往上 60
+        p.timer -= dt;
+        if (p.timer <= 0) popups.splice(i, 1);
     }
 
     if (lives <= 0) gameOver('咖啡喝完了');
@@ -393,6 +443,92 @@ function drawImgCentered(img, cx, cy, size) {
     ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
 }
 
+function drawCountdown() {
+    const cx = W / 2;
+    const cy = (HUD_H + GROUND_Y) / 2;   // 遊戲區域的正中間
+
+    // 半透明的暗色遮罩
+    ctx.fillStyle = 'rgba(44, 44, 42, 0.35)';
+    ctx.fillRect(FILM_W, HUD_H, W - FILM_W * 2, H - HUD_H);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (countdown > GO_TIME) {
+        const n = Math.ceil(countdown - GO_TIME);       // 3、2、1
+        const frac = (countdown - GO_TIME) % 1;         // 這一秒還剩多少：1 → 0
+        const r = 150;
+
+        // 底圓
+        ctx.fillStyle = '#FAEEDA';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 掃過去的扇形
+        ctx.fillStyle = '#F5E0C4';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + (1 - frac) * Math.PI * 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // 十字線
+        ctx.strokeStyle = '#712B13';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - r - 30, cy);
+        ctx.lineTo(cx + r + 30, cy);
+        ctx.moveTo(cx, cy - r - 30);
+        ctx.lineTo(cx, cy + r + 30);
+        ctx.stroke();
+
+        // 兩個圓圈
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 數字
+        ctx.fillStyle = '#712B13';
+        ctx.font = '160px ' + FONT;
+        ctx.fillText(n, cx, cy + 8);
+    } else {
+        ctx.fillStyle = '#A32D2D';
+        ctx.font = '120px ' + FONT;
+        ctx.fillText('開拍！', cx, cy);
+    }
+}
+
+function drawCut() {
+    const cx = W / 2;
+    const cy = (HUD_H + GROUND_Y) / 2;
+
+    ctx.fillStyle = 'rgba(44, 44, 42, 0.35)';
+    ctx.fillRect(FILM_W, HUD_H, W - FILM_W * 2, H - HUD_H);
+
+    ctx.save();
+    ctx.translate(cx, cy);    // 把座標原點移到畫面中間
+    ctx.rotate(-0.2);         // 整個座標系統轉一點點，像蓋歪的章
+
+    ctx.strokeStyle = '#A32D2D';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 130, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#A32D2D';
+    ctx.font = '120px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('卡！', 0, 8);
+
+    ctx.restore();
+}
+
 function drawScene() {
     // 地面的虛線
     ctx.strokeStyle = '#D3B98A';
@@ -445,6 +581,17 @@ function draw() {
     const w = player.size;
     const h = player.size * raccoonImg.height / raccoonImg.width;
     ctx.drawImage(raccoonImg, player.x - w / 2, player.y - h / 2, w, h);
+
+    // 跳出來的分數
+    ctx.font = '30px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const p of popups) {
+        ctx.globalAlpha = Math.min(1, p.timer / 0.3);   // 最後 0.3 秒慢慢淡出
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, p.x, p.y);
+    }
+    ctx.globalAlpha = 1;
 
     // 暗角（要在資訊列之前）
     drawVignette();
@@ -744,10 +891,10 @@ function renderLeaderboard(records) {
 
 // 遊戲結束 → 更改狀態
 function gameOver(reason) {
-    gameState = 'over';
+    gameState = 'cut';
     endReason = reason;
     lastResult = submitScore(currentPlayer, score);
-    showResult();
+    cutTimer = CUT_TIME;
 }
 
 // 重新開始 → 回到初始狀態
@@ -759,7 +906,9 @@ function resetGame() {
     danmakus.length = 0;
     spawnTimer = 0;
     player.x = W / 2;
-    gameState = 'playing';
+    popups.length = 0;
+    gameState = 'countdown';
+    countdown = COUNTDOWN_TIME;
     setFace('normal');
     for (const t of ITEM_TYPES) catchCounts[t.name] = 0;
     killer = null;
@@ -857,6 +1006,8 @@ function loop(now) {
     update(dt);
     draw();
     drawHUD();
+    if (gameState === 'countdown') drawCountdown();
+    if (gameState === 'cut') drawCut();
     drawFilmStrips();
 
     requestAnimationFrame(loop);
